@@ -9,6 +9,56 @@ at `git commit` time.
 Bodies are narrative: what changed, why, and what was measured. This file is
 never rewritten.
 
+## 1.20.0 - pre-push refuses a push that carries two versions (ADR-032)
+
+The release workflow calls `release.sh --current`, which publishes the version the
+pushed commit names and nothing below it. A push with two version bumps therefore
+leaves the lower one with no tag and no Release, and the run is green.
+`samirhvbr/tura-notes` measured it three times: `1.6.99`, `1.7.5`, and on 09/12/2026
+`1.12.25` with `1.12.26`, the third with a written rule against it in that
+repository's own `versioning.md`. The workflow and `release.sh` are the fleet's, so
+the gap is too. Its owner chose to close it here rather than drop the hook's marker
+there. **[ADR-032](docs/decisions.md#adr-032--a-push-to-the-default-branch-carries-one-new-version-and-pre-push-refuses-two)**
+records the rule.
+
+- `pre-push`, in the skeleton and in this repository's copy, now asks a third question
+  after the duplicate and the decrease. It reads `version.md` in each pushed commit
+  that changes it, counts the distinct versions other than the remote's, and refuses
+  at two or more. The refusal prints one `git push <remote> <sha>:<branch>` per
+  version, oldest first, each up to the last commit of its version, so following it
+  publishes every version through the workflow unchanged. Commits sharing one version
+  still go together, and a topic branch, a tag and a deletion still pass through. The
+  cost is one path-limited `git rev-list` and one `git show` per bump; the hook still
+  runs no suite.
+- `tools/tests/pre-push-one-version.sh` is the test ADR-024 asks for: real
+  `git push` against a local bare remote, the hook kept outside the tree, and any push
+  with no `pre-push:` line counted as a failure, as the `1.14.17` harness learned to.
+  It runs on both hook copies by default.
+- The hook tables in `CLAUDE.md`/`AGENTS.md` and in the skeleton's, and both
+  `versioning.md`, say the hook checks one new version per push; `docs/versioning.md`
+  gains *One version per push*, and the skeleton's a paragraph. "Asks two questions"
+  becomes three wherever it was said, `conventions.md` included.
+- The workflow keeps `--current`. `--backfill` there would publish every gap a
+  repository chose to keep, and tura-notes keeps `1.6.99` on purpose.
+
+**Measured**, `bash tools/tests/pre-push-one-version.sh`, seven cases per hook:
+
+| case | expected | `1.20.0` | `1.19.10` |
+|---|---|---|---|
+| 1 · one version, one commit | accept | accept | accept |
+| 2 · one version over two commits | accept | accept | accept |
+| 3 · two versions in one push | refuse, remote unmoved | refuse | **accept** |
+| 4 · the refusal prints each version's last commit, oldest first | printed | printed | **nothing** |
+| 5 · the printed pushes, run in order | both land | both land | (already landed) |
+| 6 · a topic branch with two versions | accept | accept | accept |
+| 7 · a duplicate version | refuse | refuse | refuse |
+
+All 14 pass on the two `1.20.0` hooks; on the two `1.19.10` hooks, cases 3 and 4 fail
+in each. The other tests ran too: `tools/test-fleet.sh` (12 assertions) and four of
+the five under `tools/tests/` pass. `fleet-echo-topic-branch.sh` fails on *check
+called a repository on its own default a topic branch*, and fails the same way on
+unchanged `1.19.10`, so it is not this change's and is not fixed here.
+
 ## 1.19.10 - model confirmed Latest edits in the combined release fixtures
 
 The freshness fixture now persists the badge edit made by its publisher stub, so the

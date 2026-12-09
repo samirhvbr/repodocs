@@ -385,6 +385,36 @@ So the check for "is this repo correct?" is one command that also fixes it:
 ./tools/release.sh          # idempotent; publishes what is missing, fixes the badge
 ```
 
+### One version per push
+
+**A push to the default branch carries one new version, never two.** The
+workflow runs `release.sh --current`, which tags and publishes the version the
+pushed commit names and nothing below it. Push two version bumps together and
+the lower one gets no tag and no Release, and nothing reports it: the run is
+green, and the gap shows up only when somebody runs
+`release.sh --backfill --dry-run`.
+
+Measured in `tura-notes` three times: `1.6.99` on 18/09/2026, which its owner
+chose to leave as a gap rather than publish a Release dated after the fact;
+`1.7.5` on 22/09; and `1.12.25` with `1.12.26` on 09/12, the last two published
+by hand afterwards. The third happened with the rule already written in that
+repository's own `versioning.md`.
+
+Several commits sharing one version still go in one push, since only one number
+is involved. Two numbers go as two pushes, oldest first, each up to the last
+commit of its version:
+
+```bash
+git push origin <last commit of 1.4.2>:master
+git push origin master                         # 1.4.3
+```
+
+`pre-push` refuses a push that carries more than one new version and prints
+those commands with the commits filled in
+([ADR-032](decisions.md#adr-032--a-push-to-the-default-branch-carries-one-new-version-and-pre-push-refuses-two)).
+The workflow keeps `--current`: `--backfill` there would also publish every gap
+a repository chose to keep.
+
 ### The naming
 
 | Thing | Value | Example |
@@ -486,12 +516,12 @@ git config core.hooksPath tools/git-hooks
 | Hook | What it checks | Why there |
 |---|---|---|
 | `commit-msg` | The subject matches `X.Y.Z - <comment>`, **and that `X.Y.Z` is the version the commit carries in `version.md`**; rejects Conventional Commits prefixes, vague and too-short comments; exempts a merge commit | It is the only moment the message exists and the commit does not |
-| `pre-push` | The `version.md` **of the commit being pushed** (not the working tree's) against `origin/<default branch>`: rejects a duplicate, rejects a decrease — and **only when the push actually updates that branch**, so a deletion, a tag and a topic branch pass through | It is the only hook that sees the **remote** — and `commit-msg` provably does not run during a rebase, which is how duplicate versions get born |
+| `pre-push` | The `version.md` **of the commit being pushed** (not the working tree's) against `origin/<default branch>`: rejects a duplicate, rejects a decrease, rejects a push that carries more than one new version — and **only when the push actually updates that branch**, so a deletion, a tag and a topic branch pass through | It is the only hook that sees the **remote** — and `commit-msg` provably does not run during a rebase, which is how duplicate versions get born |
 
 Two deliberate design choices, both load-bearing:
 
 - **`pre-push` runs no test suite.** A push that waits four minutes becomes
-  `--no-verify` the following week, and then the control is dead. It asks two
+  `--no-verify` the following week, and then the control is dead. It asks three
   questions about one line of one file.
 - **With no reachable remote it degrades with a warning, never a refusal.** A
   guard that blocks work when it cannot measure is a guard that gets switched

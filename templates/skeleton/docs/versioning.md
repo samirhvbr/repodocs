@@ -146,6 +146,12 @@ it** — same push, not "later". The badge belongs to the version `version.md`
 names, never to "the newest by date". `./tools/release.sh` is idempotent and
 repairs a drifted badge on every run.
 
+**One version per push.** The workflow publishes only the version the pushed
+commit names, so two version bumps in one push leave the lower one with no tag
+and no Release. Several commits sharing one version go together; two versions go
+as two pushes, oldest first, each up to the last commit of its version.
+`pre-push` refuses the second case and prints the commands to push them apart.
+
 | Thing | Value |
 |---|---|
 | Tag | The version **exactly as `version.md` holds it — no `v` prefix** |
@@ -195,12 +201,12 @@ git config core.hooksPath tools/git-hooks
 | Hook | What it checks | Why there |
 |---|---|---|
 | `commit-msg` | The subject matches `X.Y.Z - <comment>`, **and that `X.Y.Z` is the version the commit carries in `version.md`**; rejects Conventional Commits prefixes, vague and too-short comments; exempts a merge commit | It is the only moment the message exists and the commit does not |
-| `pre-push` | The `version.md` **of the commit being pushed** (not the working tree's) against the remote default branch: rejects a duplicate, rejects a decrease — and **only when the push actually updates that branch**, so a deletion, a tag and a topic branch pass through | It is the only hook that sees the **remote** — and `commit-msg` provably does not run during a rebase, which is how duplicate versions get born |
+| `pre-push` | The `version.md` **of the commit being pushed** (not the working tree's) against the remote default branch: rejects a duplicate, rejects a decrease, rejects a push that carries more than one new version — and **only when the push actually updates that branch**, so a deletion, a tag and a topic branch pass through | It is the only hook that sees the **remote** — and `commit-msg` provably does not run during a rebase, which is how duplicate versions get born |
 
 Two deliberate design choices, both load-bearing:
 
 - **`pre-push` runs no test suite.** A push that waits four minutes becomes
-  `--no-verify` the following week, and then the control is dead. It asks two
+  `--no-verify` the following week, and then the control is dead. It asks three
   questions about one line of one file.
 - **With no reachable remote it degrades with a warning, never a refusal.** A
   guard that blocks work when it cannot measure is a guard that gets switched

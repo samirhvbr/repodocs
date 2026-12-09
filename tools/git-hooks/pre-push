@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # repodocs:hook — generated from samirhvbr/repodocs and regenerated in place.
 # A copy without this line is the repository's own hook and is never overwritten.
-# pre-push — asks two questions about one line of one file, against the REMOTE.
+# pre-push — asks three questions about one line of one file, against the REMOTE.
 #
 # Why here: it is the only hook that sees origin/master. The commit-msg hook
 # provably does not run during a rebase, which is how duplicate versions get
@@ -155,6 +155,39 @@ if [ "$lower" = "$local_version" ]; then
   echo "  pushed: $local_version   ($version_source)" >&2
   echo "  $default_branch: $remote_version" >&2
   echo "  Rebase onto $default_branch and bump above the remote version." >&2
+  echo "  Rules: docs/versioning.md · bypass: REPODOCS_NO_HOOK=1" >&2
+  echo "" >&2
+  exit 1
+fi
+
+# One version per push. The release workflow runs `release.sh --current`, which
+# tags and publishes the version the pushed commit names, and nothing below it.
+# A push that carries two version bumps leaves the lower one with no tag and no
+# Release, and nothing says so. tura-notes measured it three times: 1.6.99 on
+# 18/09/2026 (left as a gap, on purpose), 1.7.5 on 22/09, and 1.12.25 with
+# 1.12.26 on 09/12, each found after the push. Several commits sharing one
+# version still go together; it is two numbers in one push that loses one.
+#
+# The versions counted are the ones $version_file takes in the pushed commits
+# that change it, read the same way as above. The fix printed pushes each
+# version up to its last commit, oldest first, so each tag lands on the finished
+# state of its version, as `release.sh --backfill` would place it.
+tip="${pushed_sha:-HEAD}"
+bumps="$(git rev-list --reverse "$ref..$tip" -- "$version_file" 2>/dev/null | while read -r c; do
+  v="$(git show "$c:$version_file" 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
+  [ -n "$v" ] && [ "$v" != "$remote_version" ] && printf '%s %s\n' "$v" "$c"
+done | awk '!seen[$1]++')"
+count="$(printf '%s\n' "$bumps" | grep -c . || true)"
+if [ "$count" -gt 1 ]; then
+  echo "" >&2
+  echo "pre-push: REJECTED — this push carries $count versions: $(printf '%s\n' "$bumps" | cut -d' ' -f1 | paste -sd' ' -)." >&2
+  echo "  The release workflow publishes only the one the pushed commit names, so" >&2
+  echo "  the others would get no tag and no Release. Push them one at a time:" >&2
+  printf '%s\n' "$bumps" | awk 'NR > 1 { print v, $2 } { v = $1 }' | while read -r v next; do
+    printf '    git push %s %s:%s   # %s\n' "$remote" "$(git rev-parse --short=12 "$next^")" "$default_branch" "$v" >&2
+  done
+  printf '    git push %s %s:%s   # %s\n' "$remote" "$(git rev-parse --short=12 "$tip")" "$default_branch" \
+    "$(printf '%s\n' "$bumps" | tail -n 1 | cut -d' ' -f1)" >&2
   echo "  Rules: docs/versioning.md · bypass: REPODOCS_NO_HOOK=1" >&2
   echo "" >&2
   exit 1

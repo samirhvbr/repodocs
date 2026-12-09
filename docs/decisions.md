@@ -1672,3 +1672,44 @@ a written boundary.
   `LANGUAGE-RULE-PT`, `QUEUE-RULE-PT` and `CICD-RULE-PT`; `COMMIT-RULE` and
   `RELEASES-RULE` have no Portuguese variant and arrive in English, as they do in
   the intranet.
+
+## ADR-032 — a push to the default branch carries one new version, and `pre-push` refuses two
+
+**Status:** `ACCEPTED` · 09/12/2026
+
+**Context.** The release workflow calls `release.sh --current`, which tags and
+publishes the version the pushed commit names and nothing below it. A push that
+carries two version bumps leaves the lower one with no tag and no Release, and
+the run is green. `samirhvbr/tura-notes` measured it three times: `1.6.99`
+(18/09/2026), `1.7.5` (22/09) and `1.12.25` with `1.12.26` (09/12). After the
+first two its owner kept the workflow as it was and wrote the rule into that
+repository's `docs/versioning.md`: push each version bump on its own. The third
+happened with the rule written down, by an agent that integrated three pull
+requests in one push, and was repaired by hand minutes later. A rule that nothing
+checks is kept by memory, and the one hook that already sees the remote was not
+asking.
+
+The same workflow and the same `release.sh` run in every repository of the
+fleet, so the gap is not tura-notes' alone. On 09/12/2026 its owner chose to fix
+it here, for the fleet, rather than drop the hook's marker there.
+
+**Decision.** A push that updates the default branch carries **at most one new
+version**. `pre-push` counts the distinct versions `version.md` takes in the
+pushed commits that change it, leaving out the one already on the remote, and
+refuses when there are two or more. The refusal lists one
+`git push <remote> <sha>:<branch>` per version, oldest first, each up to the
+last commit of its version, so following it publishes every version through the
+workflow as it stands. Several commits sharing one version still go together.
+
+**What does not change.** The workflow keeps `--current`. `--backfill` there
+would publish every gap a repository chose to keep: tura-notes keeps `1.6.99` on
+purpose, because a Release dated days after its version claims a publication
+that did not happen then. The hook's escape hatch covers this question like the
+other two, and the hook still runs no suite.
+
+**Consequences.** A delivery that bumps more than once is pushed in as many
+pushes as it has versions. The test is `tools/tests/pre-push-one-version.sh`:
+real pushes against a local bare remote, run on the skeleton's hook and on this
+repository's copy. Against the `1.19.10` hooks it fails on the two cases that
+matter. Existing repositories receive the hook on their next
+`fleet.sh hooks --apply`.

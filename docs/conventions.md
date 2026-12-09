@@ -589,7 +589,7 @@ Five clauses, all normative:
    repeat.** A test written and never run has closed nothing. Each repository
    says how its validation runs on the *Tests run with* line of its
    `CLAUDE.md`; whoever delivers runs it before the commit that reports the work
-   done. This stays outside `pre-push` on purpose: the hook asks two questions
+   done. This stays outside `pre-push` on purpose: the hook asks three questions
    about one line of one file, and a hook that waits four minutes is a hook that
    gets bypassed ([versioning.md](versioning.md#the-hooks)).
 5. **Exceptions are proportional and written down.** A wording change or a
